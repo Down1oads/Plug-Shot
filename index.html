@@ -11,7 +11,8 @@
 /* Layout: one 320x180 pixel canvas, integer-scaled and centred on a near-black ground. Everything (UI included) is drawn in-canvas. */
 :root{--ground:#0d0a14;--ink:#1a1423;--muted:#6c5f73;color-scheme:dark}
 html,body{height:100%}
-body{background:var(--ground);margin:0;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;display:flex;align-items:center;justify-content:center;
+html{background:var(--ground)}
+body{background:var(--ground);margin:0;width:100vw;height:100vh;height:100dvh;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;display:flex;align-items:center;justify-content:center;
   padding-left:max(0px,env(safe-area-inset-left,0px));padding-right:max(0px,env(safe-area-inset-right,0px))}
 #c{image-rendering:pixelated;image-rendering:crisp-edges;display:block;cursor:crosshair;outline:none}
 .scan{position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.13) 0 1px,transparent 1px 3px);mix-blend-mode:multiply}
@@ -466,7 +467,7 @@ cv.addEventListener("pointercancel",()=>{drag=null;aimV=null;});
 addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){const b=buttons.find(b=>b.primary);if(b){e.preventDefault();sfx.click();b.fn();}}
   if((e.key==="r"||e.key==="R")&&!endless&&!daily&&(mode==="ready"||mode==="fly"||mode==="won"||mode==="dead"||mode==="replay")){loadRoom(ri);banner("ROOM "+(ri+1),room.name);}
   if(mode==="title"&&(e.key==="ArrowRight"||e.key==="ArrowLeft")){const pages=Math.ceil(ROOMS.length/16);titlePage=(titlePage+(e.key==="ArrowRight"?1:pages-1))%pages;}
-  if(e.key==="Escape")goTitle();if(e.key==="m"||e.key==="M"){audio();toggleMute();}});
+  if(e.key==="Escape"&&!isFS())goTitle();if(e.key==="m"||e.key==="M"){audio();toggleMute();}if((e.key==="f"||e.key==="F")&&canFS){e.preventDefault();toggleFS();}});
 function launchVec(){if(!drag)return null;let vx=(drag.sx-drag.x)*4.4,vy=(drag.sy-drag.y)*4.4;const s=Math.hypot(vx,vy),M=500;if(s>M){vx*=M/s;vy*=M/s;}return {x:vx,y:vy};}
 let rec=[],rI=0,replayed=false,replayHold=0;
 function snapshot(){const r=new Float32Array(RN*2);for(let i=0;i<RN;i++){r[i*2]=rope[i].x;r[i*2+1]=rope[i].y;}rec.push({x:plug.x,y:plug.y,a:plug.a,r,t:simT,fa:fanAng,sl:slow});}
@@ -624,10 +625,13 @@ function drawWorld(c){c.drawImage(bg,0,0);drawSky(c);drawCat(c);drawStringLights
 
 function muteBtn(c,x,y){rrect(c,x,y,13,11,"k",1);rect(c,x+3,y+4,2,3,"w");rect(c,x+5,y+3,1,5,"w");rect(c,x+6,y+2,1,7,"w");
   if(muted){line(c,x+8,y+3,x+11,y+7,"r");line(c,x+11,y+3,x+8,y+7,"r");}else{rect(c,x+8,y+4,1,3,"y");rect(c,x+10,y+3,1,5,"y");}buttons.push({x,y,w:13,h:11,fn:()=>{audio();toggleMute();}});}
+function fsBtn(c,x,y){if(!canFS)return;rrect(c,x,y,13,11,"k",1);const fs=isFS(),a=fs?5:3,b=fs?8:10;
+  for(const [cx,cy,dx,dy] of [[x+a,y+a,-1,-1],[x+b,y+a,1,-1],[x+a,y+b-1,-1,1],[x+b,y+b-1,1,1]]){rect(c,cx,cy,1,1,"w");rect(c,cx+dx,cy,1,1,"w");rect(c,cx,cy+dy,1,1,"w");}
+  buttons.push({x,y,w:13,h:11,fn:()=>{audio();toggleFS();}});}
 function drawHUD(c){
   const lab=daily?"DAILY "+daily.date.slice(5):endless?"ENDLESS "+endless.n:"ROOM "+(ri+1),lines=[lab,room.name];if(endless)lines.push("PTS "+endless.score);
   const nh=sticky(c,6,4,lines);
-  const px=W-17,py=3,s=battery+"%";phoneIcon(c,px,py,battery,endless?9:3,mode==="won");text(c,s,px-3-textW(s),py+6,battery<=1&&mode!=="won"?"r":"w",1,"k");muteBtn(c,px-6-textW(s)-14,py+3);
+  const px=W-17,py=3,s=battery+"%";phoneIcon(c,px,py,battery,endless?9:3,mode==="won");text(c,s,px-3-textW(s),py+6,battery<=1&&mode!=="won"?"r":"w",1,"k");muteBtn(c,px-6-textW(s)-14,py+3);fsBtn(c,px-6-textW(s)-29,py+3);
   let fy=nh+10;for(const f of feed){if(f.life<=0)continue;const w=textW(f.t)+6;const ox=f.life>1.05?Math.round((f.life-1.05)*-60):0;rect(c,4+ox,fy,w,9,"k");text(c,f.t,7+ox,fy+2,"y");fy+=11;}
   if(mode==="ready"&&throws===0&&bannerT<=0){const s2=room.tip;rect(c,W/2-textW(s2)/2-4,H-12,textW(s2)+8,9,"k");textC(c,s2,W/2,H-10,"w");}}
 
@@ -678,7 +682,7 @@ function drawTitle(c){if(titlePage<0)titlePage=Math.floor(nextRoom()/16);g2=c;c.
   rect(c,lx+2,ly+70,textW("A HIGH-VOLTAGE TRICKSHOT GAME")+6,9,"r");text(c,"A HIGH-VOLTAGE TRICKSHOT GAME",lx+5,ly+72,"w");
   text(c,"PHONE AT 3%. OUTLET ACROSS THE ROOM.",lx+2,ly+86,"w",1,"k");text(c,"YOU ARE NOT GETTING UP.",lx+2,ly+94,"w",1,"k");
   text(c,"DRAG BACK TO AIM. LET GO TO THROW.",lx+2,ly+108,"g",1,"k");text(c,"ENDLESS BEST "+(prog.endBest||0),lx+2,ly+118,"g",1,"k");
-  text(c,"M = MUTE",lx+2,H-12,"G");muteBtn(c,lx+40,H-15);
+  text(c,"M = MUTE   F = FULLSCREEN",lx+2,H-12,"G");muteBtn(c,lx+112,H-15);fsBtn(c,lx+128,H-15);
   // the phone: a home screen of rooms
   const bt=totalBolts();const S=phoneFrame(c,200,3,114,174,{bat:3,max:100,bg:wallpaper(["#2c2350","#3d2a5e","#5a3070","#7a3b6a"])});
   const pages=Math.ceil(ROOMS.length/16);titlePage=Math.max(0,Math.min(pages-1,titlePage));
@@ -906,8 +910,13 @@ function frame(now){requestAnimationFrame(frame);let real=Math.min(.05,(now-last
 }
 
 /* ---------------- sizing ---------------- */
-function fit(){const vw=innerWidth,vh=innerHeight;let s=Math.min(vw/W,vh/H);if(s>=2)s=Math.floor(s);cv.style.width=Math.round(W*s)+"px";cv.style.height=Math.round(H*s)+"px";}
-addEventListener("resize",fit);fit();
+function fit(){const vw=document.documentElement.clientWidth||innerWidth,vh=window.innerHeight;let s=Math.min(vw/W,vh/H);const fl=Math.floor(s);if(fl>=1&&fl>=s*.985)s=fl;cv.style.width=Math.floor(W*s)+"px";cv.style.height=Math.floor(H*s)+"px";}
+addEventListener("resize",fit);addEventListener("orientationchange",()=>setTimeout(fit,150));document.addEventListener("fullscreenchange",()=>{fit();setTimeout(fit,120);});fit();
+// fullscreen: automatic on the first click or tap (browsers require a gesture), F or the button toggles it afterwards
+const canFS=!!(document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen);
+const isFS=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
+function toggleFS(){try{if(isFS()){(document.exitFullscreen||document.webkitExitFullscreen).call(document);}else{const el=document.documentElement,rq=el.requestFullscreen||el.webkitRequestFullscreen;const r=rq.call(el,{navigationUI:"hide"});if(r&&r.catch)r.catch(()=>{});}}catch(e){}}
+let fsAuto=false;addEventListener("pointerdown",()=>{if(fsAuto||!canFS)return;fsAuto=true;if(!isFS())toggleFS();},{capture:true});
 
 /* test hook: simulate a throw instantly */
 window.__ps={room:i=>loadRoom(i),get mode(){return mode;},
